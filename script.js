@@ -37,6 +37,9 @@
         const limparTodosFiltrosBtn = document.getElementById('limparTodosFiltros');
         const tabsBar = document.getElementById('tabsBar');
         let abaAtual = 'Pendente';
+        let somenteUrgentes = false;
+        const filtroUrgenteBtn = document.getElementById('filtroUrgenteBtn');
+        const qtdUrgentesEl = document.getElementById('qtdUrgentes');
 
         const selecionarTodosCheckbox = document.getElementById('selecionarTodos');
         const selecionarTodosMobileCheckbox = document.getElementById('selecionarTodosMobile');
@@ -166,7 +169,7 @@
 
         function atualizarVisibilidadeLimparTodos() {
             if (!limparTodosFiltrosBtn) return;
-            const algumAtivo = FILTROS_CONFIG.some(({ campo }) => filtrosSelecionados[campo].size > 0);
+            const algumAtivo = somenteUrgentes || FILTROS_CONFIG.some(({ campo }) => filtrosSelecionados[campo].size > 0);
             limparTodosFiltrosBtn.style.display = algumAtivo ? 'inline-flex' : 'none';
         }
 
@@ -348,6 +351,7 @@
 
                 selecionados.clear();
                 destravarLargurasColunas();
+                somenteUrgentes = false;
                 popularFiltros();
                 fileStatus.textContent = `✅ ${nomeArquivo || 'planilha'}`;
                 qtdRegistros.textContent = `${registros.length} registros`;
@@ -363,9 +367,22 @@
         function travarLargurasColunas() {}
         function destravarLargurasColunas() {}
 
+        function atualizarBotaoUrgente() {
+            if (!filtroUrgenteBtn) return;
+            const qtd = registros.filter(r => r.urgente).length;
+            if (qtd === 0) somenteUrgentes = false;
+            qtdUrgentesEl.textContent = qtd;
+            filtroUrgenteBtn.style.display = qtd > 0 ? 'inline-flex' : 'none';
+            filtroUrgenteBtn.classList.toggle('ativo', somenteUrgentes);
+            filtroUrgenteBtn.setAttribute('aria-pressed', somenteUrgentes ? 'true' : 'false');
+            atualizarVisibilidadeLimparTodos();
+        }
+
         function renderTable() {
             atualizarTotais();
             atualizarContadoresAbas();
+            atualizarBotaoUrgente();
+            if (document.getElementById('detalhesModal')?.classList.contains('active')) renderDetalhes();
 
             let filtered = registros.filter(r => {
                 if (filtrosSelecionados.empresa.size && !filtrosSelecionados.empresa.has(r.empresa)) return false;
@@ -373,6 +390,7 @@
                 if (filtrosSelecionados.natureza.size && !filtrosSelecionados.natureza.has(r.natureza)) return false;
                 if (filtrosSelecionados.centroCusto.size && !filtrosSelecionados.centroCusto.has(r.centroCusto)) return false;
                 if (abaAtual && r.status !== abaAtual) return false;
+                if (somenteUrgentes && !r.urgente) return false;
                 return true;
             });
             // Urgentes sempre no topo (mantém a ordem original dentro de cada grupo)
@@ -1009,8 +1027,16 @@
             });
         });
 
+        if (filtroUrgenteBtn) {
+            filtroUrgenteBtn.addEventListener('click', () => {
+                somenteUrgentes = !somenteUrgentes;
+                renderTable();
+            });
+        }
+
         if (limparTodosFiltrosBtn) {
             limparTodosFiltrosBtn.addEventListener('click', () => {
+                somenteUrgentes = false;
                 FILTROS_CONFIG.forEach(({ campo }) => {
                     filtrosSelecionados[campo] = new Set();
                     document.querySelectorAll(`#filtro-${campo}-opcoes input[type=checkbox]`).forEach(cb => { cb.checked = false; });
@@ -1432,33 +1458,142 @@
             atraso:   { titulo: 'Em Atraso',             icone: 'fa-triangle-exclamation', filtro: r => r.atrasoDias !== null && r.atrasoDias !== undefined && r.atrasoDias > 0 },
         };
 
+        let detalhesGrupo = null;          // chave do grupo aberto (null = lista de grupos)
+        let detalhesStatus = 'Pendente';   // aba de status dentro do grupo aberto
+        let detalhesGruposAtuais = [];     // grupos exibidos, para o clique "Ver títulos"
+
+        const chaveDetalhe = (r) => String(r[detalhesAgrupar] || 'N/A').trim() || 'N/A';
+
+        function badgeAtrasoDetalhe(r) {
+            if (r.atrasoDias === null || r.atrasoDias === undefined) return '';
+            if (r.atrasoDias > 0) {
+                let nivel = 'atraso-baixo';
+                if (r.atrasoDias > 30) nivel = 'atraso-alto';
+                else if (r.atrasoDias > 7) nivel = 'atraso-medio';
+                return `<span class="atraso-badge ${nivel}"><i class="fas fa-triangle-exclamation"></i> ${r.atrasoDias} dia${r.atrasoDias === 1 ? '' : 's'} atraso</span>`;
+            }
+            return '<span class="atraso-badge atraso-ok"><i class="fas fa-check"></i> Em dia</span>';
+        }
+
+        function htmlTituloDetalhe(r) {
+            const statusClass = r.status === 'Aprovado' ? 'status-aprovado' :
+                                r.status === 'Negado' ? 'status-negado' :
+                                r.status === 'Em análise' ? 'status-analise' : '';
+            const venc = r.dtVencimento ? escHtml(r.dtVencimento) : '—';
+            const original = (r.dtVencOriginal && r.dtVencOriginal !== '—')
+                ? `<span class="det-titulo-original">Original: ${escHtml(r.dtVencOriginal)}</span>` : '';
+            const novoVenc = ((r.status === 'Negado' || r.status === 'Em análise') && r.novoVencimento)
+                ? `<span class="det-titulo-novo">Novo venc.: ${escHtml(formatarDataParaExibicao(r.novoVencimento))}</span>` : '';
+            const obs = r.observacao
+                ? `<details class="det-titulo-obs"><summary><i class="fas fa-eye"></i> Observação</summary><p>${escHtml(r.observacao)}</p></details>` : '';
+            return `<div class="det-titulo${r.urgente ? ' det-urgente' : ''}">
+                <div class="det-titulo-topo">
+                    <span class="det-titulo-pessoa" title="${escAttr(r.nomePessoa)}">${escHtml(r.nomePessoa)}</span>
+                    <span class="det-titulo-valor">${formatarValor(r.vlAberto)}</span>
+                </div>
+                <div class="det-titulo-linha">
+                    <span>${escHtml(r.empresa)}</span>
+                    ${r.nrTitulo ? `<span class="nr-titulo"><i class="fas fa-hashtag"></i> ${escHtml(r.nrTitulo)}</span>` : ''}
+                    ${r.urgente ? `<span class="badge-urgente" title="Situação administrativa: ${escAttr(r.situacaoAdm)}"><i class="fas fa-bell"></i> URGENTE</span>` : ''}
+                    <span class="status-badge ${statusClass}">${escHtml(r.status || 'Pendente')}</span>
+                </div>
+                <div class="det-titulo-linha det-titulo-venc">
+                    <span><i class="far fa-calendar"></i> ${venc}</span>
+                    ${original}
+                    ${badgeAtrasoDetalhe(r)}
+                    ${novoVenc}
+                </div>
+                <div class="det-titulo-linha det-titulo-classe">
+                    <span title="Natureza"><i class="fas fa-tags"></i> ${escHtml(r.natureza || 'N/A')}</span>
+                    <span title="Centro de custo"><i class="fas fa-sitemap"></i> ${escHtml(r.centroCusto || 'N/A')}</span>
+                </div>
+                ${obs}
+                <div class="btn-group det-titulo-acoes">
+                    <button type="button" class="btn-aprovar" data-det-acao="aprovar" data-id="${r.id}" title="Aprovar"><i class="fas fa-check"></i> <span class="btn-text">Aprovar</span></button>
+                    <button type="button" class="btn-negar" data-det-acao="negar" data-id="${r.id}" title="Negar"><i class="fas fa-times"></i> <span class="btn-text">Negar</span></button>
+                    <button type="button" class="btn-analise" data-det-acao="analise" data-id="${r.id}" title="Análise"><i class="fas fa-clock"></i> <span class="btn-text">Análise</span></button>
+                </div>
+            </div>`;
+        }
+
         function renderDetalhes() {
             const cfg = DETALHES_CONFIG[detalhesTipo];
             const lista = registros.filter(cfg.filtro);
-            const total = lista.reduce((s, r) => s + Math.abs(r.vlAberto || 0), 0);
+            const totalCard = lista.reduce((s, r) => s + Math.abs(r.vlAberto || 0), 0);
 
             const grupos = new Map();
             lista.forEach(r => {
-                const chave = String(r[detalhesAgrupar] || 'N/A').trim() || 'N/A';
+                const chave = chaveDetalhe(r);
                 const g = grupos.get(chave) || { nome: chave, valor: 0, qtd: 0 };
                 g.valor += Math.abs(r.vlAberto || 0);
                 g.qtd += 1;
+                if ((r.status || 'Pendente') === 'Pendente') g.pend = (g.pend || 0) + 1;
                 grupos.set(chave, g);
             });
             const ordenados = Array.from(grupos.values()).sort((a, b) => b.valor - a.valor);
+            detalhesGruposAtuais = ordenados;
+
+            // grupo aberto sem títulos (ex.: todos mudaram de status) -> volta à lista
+            if (detalhesGrupo !== null && !grupos.has(detalhesGrupo)) detalhesGrupo = null;
 
             detalhesModalBox.dataset.tipo = detalhesTipo;
+            detalhesModalBox.classList.toggle('detalhes-modal--titulos', detalhesGrupo !== null);
             document.getElementById('detalhesTitulo').innerHTML = `<i class="fas ${cfg.icone}"></i> ${escHtml(cfg.titulo)}`;
-            document.getElementById('detalhesResumoLabel').textContent = cfg.titulo;
-            document.getElementById('detalhesResumoValor').textContent = formatarValor(total);
-            document.getElementById('detalhesResumoQtd').textContent = lista.length;
+            detalhesToggleEl.style.display = detalhesGrupo === null ? '' : 'none';
             detalhesToggleEl.querySelectorAll('button').forEach(b =>
                 b.classList.toggle('active', b.dataset.agrupar === detalhesAgrupar));
 
+            if (detalhesGrupo !== null) {
+                const g = grupos.get(detalhesGrupo);
+                document.getElementById('detalhesResumoLabel').textContent = g.nome;
+                document.getElementById('detalhesResumoValor').textContent = formatarValor(g.valor);
+                document.getElementById('detalhesResumoQtd').textContent = g.qtd;
+
+                const doGrupo = lista.filter(r => chaveDetalhe(r) === detalhesGrupo);
+                const statusDe = (r) => r.status || 'Pendente';
+                const ABAS = [
+                    ['Pendente',   'Pendentes',  'fa-hourglass-half'],
+                    ['Em análise', 'Em análise', 'fa-clock'],
+                    ['Aprovado',   'Aprovados',  'fa-check'],
+                    ['Negado',     'Negados',    'fa-times'],
+                    ['Todos',      'Todos',      'fa-layer-group'],
+                ];
+                const mostrarAbas = detalhesTipo !== 'aprovado';
+                const abaAtiva = mostrarAbas ? detalhesStatus : 'Todos';
+                const contagem = {};
+                ABAS.forEach(([k]) => { contagem[k] = k === 'Todos' ? doGrupo.length : doGrupo.filter(r => statusDe(r) === k).length; });
+
+                const titulos = doGrupo
+                    .filter(r => abaAtiva === 'Todos' || statusDe(r) === abaAtiva)
+                    .map((r, i) => ({ r, i }))
+                    .sort((a, b) => (b.r.urgente ? 1 : 0) - (a.r.urgente ? 1 : 0) || a.i - b.i)
+                    .map(x => x.r);
+
+                const abasHtml = mostrarAbas ? `<div class="det-tabs">` + ABAS.map(([k, rotulo, icone]) =>
+                    `<button type="button" class="det-tab${k === abaAtiva ? ' active' : ''}" data-det-status="${escAttr(k)}"><i class="fas ${icone}"></i> ${rotulo} <span class="det-tab-count">${contagem[k]}</span></button>`
+                ).join('') + `</div>` : '';
+
+                const vazioHtml = abaAtiva === 'Pendente'
+                    ? 'Nenhum título pendente neste grupo.'
+                    : `Nenhum título em "${escHtml(abaAtiva === 'Todos' ? 'Todos' : abaAtiva)}" neste grupo.`;
+
+                detalhesListaEl.innerHTML =
+                    `<button type="button" class="btn-det-voltar" data-det-voltar="1"><i class="fas fa-arrow-left"></i> Voltar para ${detalhesAgrupar === 'natureza' ? 'Naturezas' : 'Centros de Custo'}</button>` +
+                    abasHtml +
+                    (titulos.length === 0
+                        ? `<div class="detalhes-vazio"><i class="fas fa-circle-check"></i> ${vazioHtml}</div>`
+                        : titulos.map(htmlTituloDetalhe).join(''));
+                return;
+            }
+
+            document.getElementById('detalhesResumoLabel').textContent = cfg.titulo;
+            document.getElementById('detalhesResumoValor').textContent = formatarValor(totalCard);
+            document.getElementById('detalhesResumoQtd').textContent = lista.length;
+
             detalhesListaEl.innerHTML = ordenados.length === 0
                 ? '<div class="detalhes-vazio"><i class="fas fa-circle-info"></i> Nenhum título para exibir.</div>'
-                : ordenados.map(g => {
-                    const pct = total > 0 ? (g.valor / total) * 100 : 0;
+                : ordenados.map((g, gi) => {
+                    const pct = totalCard > 0 ? (g.valor / totalCard) * 100 : 0;
                     return `<div class="detalhes-item">
                         <div class="detalhes-item-topo">
                             <span class="detalhes-item-nome">${escHtml(g.nome)}</span>
@@ -1466,8 +1601,8 @@
                         </div>
                         <div class="detalhes-barra"><span style="width:${pct.toFixed(1)}%"></span></div>
                         <div class="detalhes-item-sub">
-                            <span>${g.qtd} título${g.qtd === 1 ? '' : 's'}</span>
-                            <span>${pct.toFixed(1).replace('.', ',')}%</span>
+                            <span>${g.qtd} título${g.qtd === 1 ? '' : 's'}${detalhesTipo !== 'aprovado' ? ` · ${g.pend || 0} pendente${(g.pend || 0) === 1 ? '' : 's'}` : ''} · ${pct.toFixed(1).replace('.', ',')}%</span>
+                            <button type="button" class="btn-det-ver" data-gi="${gi}"><i class="fas fa-list-ul"></i> Ver títulos</button>
                         </div>
                     </div>`;
                 }).join('');
@@ -1475,6 +1610,7 @@
 
         function abrirDetalhes(tipo) {
             detalhesTipo = tipo;
+            detalhesGrupo = null;
             renderDetalhes();
             detalhesModal.classList.add('active');
         }
@@ -1486,7 +1622,29 @@
             const b = e.target.closest('button[data-agrupar]');
             if (!b) return;
             detalhesAgrupar = b.dataset.agrupar;
+            detalhesGrupo = null;
             renderDetalhes();
+        });
+        detalhesListaEl.addEventListener('click', e => {
+            const ver = e.target.closest('[data-gi]');
+            if (ver) {
+                const g = detalhesGruposAtuais[parseInt(ver.dataset.gi)];
+                if (g) { detalhesGrupo = g.nome; detalhesStatus = 'Pendente'; renderDetalhes(); detalhesModalBox.scrollTop = 0; }
+                return;
+            }
+            const aba = e.target.closest('[data-det-status]');
+            if (aba) { detalhesStatus = aba.dataset.detStatus; renderDetalhes(); return; }
+            if (e.target.closest('[data-det-voltar]')) {
+                detalhesGrupo = null; renderDetalhes(); detalhesModalBox.scrollTop = 0;
+                return;
+            }
+            const btn = e.target.closest('[data-det-acao]');
+            if (!btn) return;
+            const id = parseInt(btn.dataset.id);
+            const acao = btn.dataset.detAcao;
+            if (acao === 'aprovar') setStatus(id, 'Aprovado', '');
+            else if (acao === 'analise') setStatus(id, 'Em análise', proximoDiaUtil());
+            else if (acao === 'negar') abrirModalData(id);
         });
         document.getElementById('fecharDetalhes').addEventListener('click', fecharDetalhes);
         detalhesModal.addEventListener('click', e => { if (e.target === detalhesModal) fecharDetalhes(); });
