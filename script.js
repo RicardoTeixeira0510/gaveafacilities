@@ -1649,6 +1649,117 @@
         document.getElementById('fecharDetalhes').addEventListener('click', fecharDetalhes);
         detalhesModal.addEventListener('click', e => { if (e.target === detalhesModal) fecharDetalhes(); });
 
+        // ----- CAPTURA DA TELA DE DETALHES (copiar / baixar / compartilhar como imagem) -----
+        const btnCapturar = document.getElementById('capturarDetalhes');
+        const btnBaixar = document.getElementById('baixarDetalhes');
+
+        function avisoCaptura(msg, erro) {
+            let el = document.getElementById('avisoCaptura');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'avisoCaptura';
+                el.className = 'aviso-captura';
+                document.body.appendChild(el);
+            }
+            el.textContent = msg;
+            el.classList.toggle('erro', !!erro);
+            el.classList.add('visivel');
+            clearTimeout(avisoCaptura._t);
+            avisoCaptura._t = setTimeout(() => el.classList.remove('visivel'), 4000);
+        }
+
+        function nomeArquivoCaptura() {
+            const cfg = DETALHES_CONFIG[detalhesTipo];
+            const d = new Date();
+            const p = (n) => String(n).padStart(2, '0');
+            const base = (cfg.titulo + (detalhesGrupo ? ' - ' + detalhesGrupo : ''))
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60);
+            return `${base}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.png`;
+        }
+
+        // Gera um PNG apenas desta janela (inteira, mesmo que precise rolar), sem botões de ação
+        function gerarBlobDetalhes() {
+            if (typeof html2canvas === 'undefined') {
+                return Promise.reject(new Error('Biblioteca de captura não carregou (verifique a internet).'));
+            }
+            const largura = detalhesModalBox.offsetWidth;
+            return html2canvas(detalhesModalBox, {
+                scale: 2,
+                backgroundColor: '#ffffff',
+                useCORS: true,
+                logging: false,
+                onclone: (doc) => {
+                    const overlay = doc.getElementById('detalhesModal');
+                    overlay.style.cssText += ';position:static;display:block;background:none;width:auto;height:auto;padding:0;overflow:visible;';
+                    const box = doc.getElementById('detalhesBox');
+                    box.style.cssText += `;max-height:none;overflow:visible;margin:0;box-shadow:none;max-width:none;width:${largura}px;`;
+                    const cab = box.querySelector('.detalhes-cabecalho');
+                    if (cab) cab.style.cssText += ';position:static;margin:0 0 16px;padding:0;box-shadow:none;';
+                    box.querySelectorAll('.detalhes-captura, .btn-group-modal, .btn-det-voltar, .btn-det-ver').forEach(el => el.remove());
+                    // Observação fechada na tela = fechada na imagem (o html2canvas ignora o "fechado" e desenharia o texto por cima)
+                    box.querySelectorAll('details').forEach(d => {
+                        if (!d.hasAttribute('open')) {
+                            Array.from(d.children).forEach(ch => { if (ch.tagName !== 'SUMMARY') ch.remove(); });
+                        }
+                    });
+                    const st = doc.createElement('style');
+                    st.textContent = 'summary{display:block!important;list-style:none!important}summary::-webkit-details-marker{display:none!important}summary::marker{content:""!important}.det-titulo{box-shadow:none!important}*{animation:none!important;transition:none!important}.badge-urgente{background:#d92d20!important;color:#fff!important;box-shadow:none!important}';
+                    doc.head.appendChild(st);
+                    const rodape = doc.createElement('div');
+                    rodape.style.cssText = 'margin-top:14px;padding-top:10px;border-top:1px solid #d6e2ef;font-size:11px;color:#6e8aaa;text-align:right;';
+                    rodape.textContent = 'Aprovação BIMER · Gerado em ' + new Date().toLocaleString('pt-BR');
+                    box.appendChild(rodape);
+                }
+            }).then(canvas => new Promise((res, rej) =>
+                canvas.toBlob(b => b ? res(b) : rej(new Error('Falha ao gerar a imagem.')), 'image/png')));
+        }
+
+        function baixarBlob(blob) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = nomeArquivoCaptura();
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+        }
+
+        async function executarCaptura(modo, btn) {
+            if (btn.disabled) return;
+            const textoOriginal = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> <span>Gerando...</span>';
+            try {
+                const blobPromise = gerarBlobDetalhes();
+                if (modo === 'copiar') {
+                    if (navigator.clipboard && window.ClipboardItem) {
+                        try {
+                            // passa a promessa direto para manter a permissão do clique
+                            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+                            avisoCaptura('Imagem copiada! Agora é só colar (Ctrl+V) onde quiser.');
+                            return;
+                        } catch (e) { /* cai no download abaixo */ }
+                    }
+                    baixarBlob(await blobPromise);
+                    avisoCaptura('Seu navegador não permitiu copiar a imagem. Ela foi baixada para você anexar.', true);
+                } else {
+                    baixarBlob(await blobPromise);
+                    avisoCaptura('Imagem baixada.');
+                }
+            } catch (err) {
+                console.error(err);
+                avisoCaptura(err.message || 'Não foi possível gerar a imagem.', true);
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = textoOriginal;
+            }
+        }
+
+        btnCapturar.addEventListener('click', () => executarCaptura('copiar', btnCapturar));
+        btnBaixar.addEventListener('click', () => executarCaptura('baixar', btnBaixar));
+
         restaurarDesbloqueio();
         atualizarSaldoCard(0);
         carregarSaldosDoFirestore();

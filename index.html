@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/themes/light.css">
     <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
     <script src="https://cdn.jsdelivr.net/npm/flatpickr/dist/l10n/pt.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -148,7 +149,7 @@
         </div>
 
         <button type="button" class="filtro-urgente-btn" id="filtroUrgenteBtn" style="display:none;" aria-pressed="false" title="Mostrar apenas os títulos com situação administrativa URGENTE">
-            <i class="fas fa-bell"></i> URGENTES <span class="filtro-urgente-count" id="qtdUrgentes">0</span>
+            <i class="fas fa-bell"></i> Só urgentes <span class="filtro-urgente-count" id="qtdUrgentes">0</span>
         </button>
 
         <button type="button" class="filtro-limpar-todos" id="limparTodosFiltros" style="display:none;">
@@ -243,8 +244,14 @@
 
 <!-- Modal Detalhes dos cards (por Natureza / Centro de Custo) -->
 <div class="data-modal-overlay" id="detalhesModal">
-    <div class="data-modal detalhes-modal" data-tipo="geral">
-        <h3 id="detalhesTitulo"><i class="fas fa-list-ul"></i> Detalhes</h3>
+    <div class="data-modal detalhes-modal" id="detalhesBox" data-tipo="geral">
+        <div class="detalhes-cabecalho">
+            <h3 id="detalhesTitulo"><i class="fas fa-list-ul"></i> Detalhes</h3>
+            <div class="detalhes-captura">
+                <button type="button" class="btn-captura btn-captura-principal" id="capturarDetalhes" title="Copiar esta tela como imagem para colar onde quiser"><i class="fas fa-camera"></i> <span>Copiar imagem</span></button>
+                <button type="button" class="btn-captura" id="baixarDetalhes" title="Baixar esta tela como imagem PNG"><i class="fas fa-download"></i> <span>Baixar</span></button>
+            </div>
+        </div>
         <div class="detalhes-resumo">
             <div><span id="detalhesResumoLabel">Total</span><strong id="detalhesResumoValor">R$ 0,00</strong></div>
             <div><span>Títulos</span><strong id="detalhesResumoQtd">0</strong></div>

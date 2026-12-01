@@ -1476,7 +1476,7 @@ tr.linha-urgente .nr-titulo { color: #b3261e; font-weight: 700; }
     padding: 10px 14px; color: #0b2b4a; font-size: 13px;
     display: flex; flex-direction: column; gap: 6px;
 }
-.det-titulo.det-urgente { border-color: #d92d20; box-shadow: inset 4px 0 0 #d92d20; background: #fff8f7; }
+.det-titulo.det-urgente { border-color: #d92d20; border-left-width: 4px; background: #fff8f7; }
 .det-titulo-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .det-titulo-pessoa { font-weight: 700; font-size: 14px; word-break: break-word; }
 .det-titulo-valor { font-weight: 700; font-size: 14px; white-space: nowrap; }
@@ -1504,3 +1504,37 @@ tr.linha-urgente .nr-titulo { color: #b3261e; font-weight: 700; }
     padding: 0 7px; font-size: 11px; font-weight: 800;
 }
 .det-tab.active .det-tab-count { background: rgba(255,255,255,0.25); color: #fff; }
+
+
+/* ===== Cabeçalho fixo + botões de captura nos Detalhes ===== */
+.detalhes-cabecalho {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    margin: 0 0 16px;
+}
+.detalhes-cabecalho h3 { margin: 0; }
+.detalhes-captura { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn-captura {
+    background: #eaf1fa; color: #1d4b77; border: none; border-radius: 30px;
+    padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; transition: 0.15s;
+}
+.btn-captura:hover { background: #d4e4f7; }
+.btn-captura-principal { background: #1d4b77; color: #fff; }
+.btn-captura-principal:hover { background: #163a5c; }
+.btn-captura:disabled { opacity: 0.7; cursor: wait; }
+.aviso-captura {
+    position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 20px);
+    background: #1f8b4c; color: #fff; padding: 12px 22px; border-radius: 40px;
+    font-size: 14px; font-weight: 600; box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+    opacity: 0; pointer-events: none; transition: 0.25s; z-index: 3000;
+    max-width: 92vw; text-align: center;
+}
+.aviso-captura.erro { background: #b3261e; }
+.aviso-captura.visivel { opacity: 1; transform: translate(-50%, 0); }
+@media (max-width: 520px) {
+    .btn-captura span { display: none; }
+    .btn-captura { padding: 9px 13px; font-size: 14px; }
+}
+
+.det-titulo-obs summary { list-style: none; }
+.det-titulo-obs summary::-webkit-details-marker { display: none; }
